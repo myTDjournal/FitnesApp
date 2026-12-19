@@ -393,7 +393,8 @@
     <section class="card"><div class="card-head"><h2>Apariencia</h2>
       ${seg([['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']], S.theme || 'auto', 'theme')}</div>
       <p class="muted">Automático sigue el modo de tu teléfono.</p></section>
-    <section class="card"><div class="card-head"><h2>Respaldo</h2></div>
+    ${FA.Sync ? FA.Sync.card() : ''}
+    <section class="card"><div class="card-head"><h2>Respaldo manual</h2></div>
       <p class="muted">Tus datos viven en este dispositivo. Descarga un respaldo para pasarlos a tu computadora o al celular, o para no perderlos.</p>
       <div class="row"><button class="btn primary" data-action="export">Descargar respaldo</button>
       <label class="btn">Importar respaldo<input type="file" accept="application/json,.json" data-input="import" hidden></label></div>

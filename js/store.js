@@ -36,6 +36,7 @@
         body: d.body || {},
         foods: Array.isArray(d.foods) && d.foods.length ? d.foods : base.foods,
         meals: d.meals || {},
+        updatedAt: Number(d.updatedAt) || 0,
         theme: ['auto', 'light', 'dark'].includes(d.theme) ? d.theme : 'auto',
       };
     },

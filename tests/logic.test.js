@@ -174,3 +174,14 @@ test('weekVerdict usa la última semana previa con datos', () => {
   assert.equal(v.status, 'up');
   assert.equal(v.items[0].prev.key, '2026-11-30');
 });
+
+test('Sync.decide: quién cambió desde la última sincronización', () => {
+  require('../js/sync.js');
+  const d = globalThis.FA.Sync.decide;
+  assert.equal(d(5, null, 0), 'push');   // no hay archivo en Drive
+  assert.equal(d(5, 5, 5), 'none');
+  assert.equal(d(0, 9, 0), 'pull');      // dispositivo nuevo, Drive con datos
+  assert.equal(d(9, 5, 5), 'push');      // solo cambió lo local
+  assert.equal(d(5, 9, 5), 'pull');      // solo cambió Drive
+  assert.equal(d(8, 9, 5), 'conflict');  // cambiaron ambos
+});

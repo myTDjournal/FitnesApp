@@ -10,7 +10,10 @@
   const $app = document.getElementById('app');
   const $nav = document.getElementById('nav');
 
-  const save = () => FA.Store.save(S);
+  const save = (touch) => {
+    if (touch) { S.updatedAt = Date.now(); if (FA.Sync) FA.Sync.changed(); }
+    return FA.Store.save(S);
+  };
   function applyTheme() {
     const t = S.theme || 'auto';
     if (t === 'auto') document.documentElement.removeAttribute('data-theme');
@@ -54,7 +57,7 @@
       }
     }
   }
-  const commit = () => { save(); render(); };
+  const commit = () => { save(true); render(); };
 
   /* ---------- Helpers de datos ---------- */
   const viewedEx = (id) => FA.ensureWeek(S, ui.weekKey).exercises.find((e) => e.id === id);
@@ -136,6 +139,9 @@
       }
     },
     'load-demo': loadDemo,
+    'sync-login'() { FA.Sync.signIn(); },
+    'sync-now'() { FA.Sync.syncNow({ interactive: true }); },
+    'sync-logout'() { if (confirm('¿Cerrar sesión? Tus datos se quedan en este dispositivo y en tu Drive.')) { FA.Sync.signOut(); render(); } },
     export() {
       const blob = new Blob([FA.Store.exportJSON(S)], { type: 'application/json' });
       const a = document.createElement('a');
@@ -146,6 +152,7 @@
     },
     reset() {
       if (!confirm('Esto borra TODOS tus datos de este dispositivo. ¿Continuar?')) return;
+      if (FA.Sync) FA.Sync.signOut(); // para no vaciar el Drive por accidente
       FA.Store.clear();
       S = FA.defaultState();
       ui.weekKey = null;
@@ -195,7 +202,7 @@
         try {
           const next = FA.Store.importJSON(String(r.result));
           if (!confirm('Importar reemplaza los datos actuales de este dispositivo. ¿Continuar?')) return;
-          S = next; ui.weekKey = null; refreshDates(); render();
+          S = next; S.updatedAt = Date.now(); ui.weekKey = null; refreshDates(); save(true); render();
           alert('Respaldo importado.');
         } catch (err) { alert('No se pudo importar: ' + err.message); }
       };
@@ -210,7 +217,7 @@
     h(el);
     if (el.dataset.input === 'import') return;
     // el buscador no necesita guardar; el resto sí
-    if (el.dataset.input !== 'food-query') save();
+    if (el.dataset.input !== 'food-query') save(true);
     render();
   });
 
@@ -276,6 +283,19 @@
   /* ---------- Inicio ---------- */
   refreshDates();
   render();
+  if (FA.Sync) {
+    FA.Sync.init({
+      get: () => S,
+      apply(data, at) {
+        S = FA.Store.normalize(data);
+        S.updatedAt = at;
+        ui.weekKey = null;
+        refreshDates();
+        FA.Store.save(S);
+      },
+      onChange: () => { if (ui.tab === 'ajustes' || ui.tab) render(); },
+    });
+  }
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

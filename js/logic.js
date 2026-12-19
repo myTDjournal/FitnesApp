@@ -28,6 +28,7 @@
   FA.defaultState = () => ({
     v: 1,
     theme: 'auto', // 'auto' | 'light' | 'dark'
+    updatedAt: 0, // marca de tiempo del último cambio hecho por el usuario (para sincronizar)
     profile: { sex: 'm', age: 25, height: 175, activity: 1.55, goalWeight: null, pace: 0.5 },
     weeks: {}, // { 'YYYY-MM-DD' (lunes): { key, exercises: [...] } }
     body: {}, // { 'YYYY-MM-DD': { weight } }
