@@ -41,3 +41,5 @@ tests/         npm test
 ## Ideas pendientes
 
 Temporizador de descanso, notas por serie, fotos de progreso, alimentos con código de barras, sincronización entre dispositivos.
+
+Publicada en https://mytdjournal.github.io/FitnesApp/
