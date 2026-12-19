@@ -1,0 +1,143 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+require('../js/foods.js');
+require('../js/logic.js');
+require('../js/store.js');
+const FA = globalThis.FA;
+
+test('mondayKey devuelve el lunes de la semana', () => {
+  assert.equal(FA.mondayKey(new Date(2026, 11, 19)), '2026-12-14'); // sábado
+  assert.equal(FA.mondayKey(new Date(2026, 11, 14)), '2026-12-14'); // lunes
+  assert.equal(FA.mondayKey(new Date(2026, 11, 20)), '2026-12-14'); // domingo
+  assert.equal(FA.mondayKey(new Date(2026, 11, 21)), '2026-12-21'); // lunes siguiente
+});
+
+test('addDays cruza meses y años', () => {
+  assert.equal(FA.addDays('2026-12-28', 7), '2027-01-04');
+  assert.equal(FA.addDays('2026-03-01', -1), '2026-02-28');
+});
+
+test('la semana nueva replica estructura, pesos y metas con reps vacías', () => {
+  const S = FA.defaultState();
+  const w1 = FA.ensureWeek(S, '2026-12-07');
+  const ex = FA.newExercise('Press banca', { sets: 3, weight: 60, goal: 8 });
+  w1.exercises.push(ex);
+  ex.sets[1].weight = 65; // pesos distintos por serie
+  ex.sets.forEach((s) => (s.reps = 8));
+
+  const w2 = FA.ensureWeek(S, '2026-12-14');
+  assert.equal(w2.exercises.length, 1);
+  assert.equal(w2.exercises[0].id, ex.id);
+  assert.deepEqual(w2.exercises[0].sets.map((s) => s.weight), [60, 65, 60]);
+  assert.deepEqual(w2.exercises[0].sets.map((s) => s.goal), [8, 8, 8]);
+  assert.ok(w2.exercises[0].sets.every((s) => s.reps === null));
+  // no comparte referencias
+  w2.exercises[0].sets[0].weight = 99;
+  assert.equal(ex.sets[0].weight, 60);
+});
+
+test('exStats y weekTotals', () => {
+  const ex = FA.newExercise('X', { sets: 3, weight: 10, goal: 10 });
+  ex.sets[0].reps = 10; ex.sets[1].reps = 8;
+  const s = FA.exStats(ex);
+  assert.equal(s.reps, 18);
+  assert.equal(s.goal, 30);
+  assert.equal(s.volume, 180);
+  assert.equal(s.setsDone, 2);
+  assert.equal(s.hit, 1);
+  assert.equal(s.bestReps, 10);
+  const t = FA.weekTotals({ exercises: [ex] });
+  assert.equal(t.reps, 18);
+  assert.equal(t.setsTotal, 3);
+});
+
+test('compareExercise compara solo series completas en ambas semanas', () => {
+  const prev = FA.newExercise('X', { sets: 3, weight: 10, goal: 10 });
+  prev.sets.forEach((s, i) => (s.reps = [10, 9, 8][i]));
+  const cur = { ...prev, sets: prev.sets.map((s) => ({ ...s, reps: null })) };
+  cur.sets[0].reps = 11;
+  cur.sets[1].reps = 10;
+  const c = FA.compareExercise(cur, prev);
+  assert.equal(c.n, 2);
+  assert.equal(c.cur, 21);
+  assert.equal(c.prev, 19);
+  assert.equal(c.delta, 2);
+  assert.ok(Math.abs(c.pct - (2 / 19) * 100) < 1e-9);
+  cur.sets[0].reps = null; cur.sets[1].reps = null;
+  assert.equal(FA.compareExercise(cur, prev), null);
+});
+
+test('compareWeeks agrega totales y progressHint sugiere subir', () => {
+  const prevEx = FA.newExercise('X', { sets: 2, weight: 20, goal: 8 });
+  prevEx.sets.forEach((s) => (s.reps = 8));
+  const prev = { exercises: [prevEx] };
+  const cur = FA.cloneWeek(prev, 'k');
+  assert.equal(FA.progressHint(cur.exercises[0], prevEx), true);
+  cur.exercises[0].sets[0].goal = 9;
+  assert.equal(FA.progressHint(cur.exercises[0], prevEx), false);
+  cur.exercises[0].sets.forEach((s) => (s.reps = 9));
+  const r = FA.compareWeeks(cur, prev);
+  assert.equal(r.total.cur, 18);
+  assert.equal(r.total.prev, 16);
+  assert.ok(r.total.pct > 12 && r.total.pct < 13);
+});
+
+test('BMR Mifflin-St Jeor', () => {
+  assert.equal(FA.bmr({ sex: 'm', weight: 70, height: 175, age: 25 }), 1673.75);
+  assert.equal(FA.bmr({ sex: 'f', weight: 60, height: 165, age: 30 }), 1320.25);
+});
+
+test('plan de volumen 70 → 80 kg', () => {
+  const profile = { sex: 'm', age: 25, height: 175, activity: 1.55, goalWeight: 80, pace: 0.5 };
+  const p = FA.computePlan(profile, 70);
+  assert.equal(p.mode, 'volumen');
+  assert.ok(p.target > p.tdee);
+  assert.ok(p.delta > 400 && p.delta < 600);
+  assert.ok(p.weeks > 18 && p.weeks < 22);
+  assert.equal(p.protein, 140);
+  // las calorías de macros coinciden con el objetivo (± redondeo)
+  assert.ok(Math.abs(p.protein * 4 + p.carbs * 4 + p.fat * 9 - p.target) < 15);
+});
+
+test('plan de definición respeta piso calórico', () => {
+  const profile = { sex: 'f', age: 40, height: 160, activity: 1.2, goalWeight: 50, pace: 1 };
+  const p = FA.computePlan(profile, 70);
+  assert.equal(p.mode, 'definicion');
+  assert.ok(p.target >= 1200);
+  assert.ok(p.weeklyChange < 0);
+});
+
+test('plan sin datos devuelve null y mantenimiento sin meta', () => {
+  assert.equal(FA.computePlan({ sex: 'm', age: 25, height: 175, activity: 1.55 }, 0), null);
+  const p = FA.computePlan({ sex: 'm', age: 25, height: 175, activity: 1.55, goalWeight: null, pace: 0.5 }, 70);
+  assert.equal(p.mode, 'mantenimiento');
+  assert.equal(p.delta, 0);
+});
+
+test('foodNutrition y sumEntries', () => {
+  const huevo = FA.DEFAULT_FOODS.find((f) => f.id === 'huevo');
+  const n = FA.foodNutrition(huevo, 100);
+  assert.equal(n.kcal, 143);
+  const half = FA.foodNutrition(huevo, 50);
+  assert.equal(half.kcal, 72);
+  const sum = FA.sumEntries([n, half]);
+  assert.equal(sum.kcal, 215);
+  assert.deepEqual(FA.sumEntries([]), { kcal: 0, p: 0, c: 0, f: 0 });
+});
+
+test('Store.normalize tolera respaldos incompletos y rechaza basura', () => {
+  const s = FA.Store.normalize({ weeks: {} });
+  assert.ok(s.foods.length > 10);
+  assert.equal(s.profile.sex, 'm');
+  assert.throws(() => FA.Store.normalize({}));
+  assert.throws(() => FA.Store.importJSON('no es json'));
+});
+
+test('latestWeight', () => {
+  const S = FA.defaultState();
+  S.body['2026-12-01'] = { weight: 70 };
+  S.body['2026-12-10'] = { weight: 71 };
+  assert.equal(FA.latestWeight(S).weight, 71);
+  assert.equal(FA.latestWeight(S, '2026-12-05').weight, 70);
+  assert.equal(FA.latestWeight(S, '2026-11-01'), null);
+});
