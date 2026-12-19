@@ -11,6 +11,13 @@
   const $nav = document.getElementById('nav');
 
   const save = () => FA.Store.save(S);
+  function applyTheme() {
+    const t = S.theme || 'auto';
+    if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', t);
+    const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.setAttribute('content', dark ? '#000000' : '#f2f2f7'));
+  }
   const num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : NaN; };
 
   function refreshDates() {
@@ -30,6 +37,7 @@
     nutricion: FA.viewNutricion, ajustes: FA.viewAjustes,
   };
   function render() {
+    applyTheme();
     const a = document.activeElement;
     let keep = null;
     if (a && a.dataset && a.dataset.fid) {
@@ -83,6 +91,13 @@
     nutday([d]) {
       const k = FA.addDays(ui.nutDate, Number(d));
       if (k <= ui.today) { ui.nutDate = k; render(); }
+    },
+    theme([t]) { S.theme = t; commit(); },
+    'theme-toggle'() {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
+        (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
+      S.theme = dark ? 'light' : 'dark';
+      commit();
     },
     metric([m]) { ui.metric = m; render(); },
     sex([v]) { S.profile.sex = v; commit(); },

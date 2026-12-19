@@ -141,3 +141,36 @@ test('latestWeight', () => {
   assert.equal(FA.latestWeight(S, '2026-12-05').weight, 70);
   assert.equal(FA.latestWeight(S, '2026-11-01'), null);
 });
+
+test('bestSet: mayor peso y, con ese peso, más reps', () => {
+  const ex = FA.newExercise('X', { sets: 4, weight: 60, goal: 8 });
+  ex.sets[0].reps = 10; // 60x10
+  ex.sets[1].weight = 65; ex.sets[1].reps = 6;
+  ex.sets[2].weight = 65; ex.sets[2].reps = 8;
+  assert.deepEqual(FA.bestSet(ex), { weight: 65, reps: 8 });
+  assert.equal(FA.bestSet(FA.newExercise('Y')), null);
+});
+
+test('compareBest: peso arriba, reps arriba, igual y retroceso', () => {
+  const c = FA.compareBest;
+  assert.equal(c({ weight: 62.5, reps: 5 }, { weight: 60, reps: 9 }).status, 'up');
+  assert.equal(c({ weight: 60, reps: 10 }, { weight: 60, reps: 9 }).text, '+1 rep');
+  assert.equal(c({ weight: 60, reps: 9 }, { weight: 60, reps: 9 }).status, 'same');
+  assert.equal(c({ weight: 60, reps: 7 }, { weight: 60, reps: 9 }).status, 'down');
+  assert.equal(c({ weight: 55, reps: 12 }, { weight: 60, reps: 9 }).status, 'down');
+  assert.equal(c(null, { weight: 1, reps: 1 }), null);
+});
+
+test('weekVerdict usa la última semana previa con datos', () => {
+  const S = FA.defaultState();
+  const w1 = FA.ensureWeek(S, '2026-11-30');
+  const ex = FA.newExercise('Press', { sets: 2, weight: 60, goal: 8 });
+  w1.exercises.push(ex); ex.sets.forEach((s) => (s.reps = 8));
+  FA.ensureWeek(S, '2026-12-07'); // semana vacía en medio
+  const w3 = FA.ensureWeek(S, '2026-12-14');
+  w3.exercises[0].sets[0].reps = 9;
+  const v = FA.weekVerdict(S, '2026-12-14');
+  assert.equal(v.up, 1);
+  assert.equal(v.status, 'up');
+  assert.equal(v.items[0].prev.key, '2026-11-30');
+});

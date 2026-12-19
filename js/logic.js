@@ -27,6 +27,7 @@
   /* ---------- Estado inicial ---------- */
   FA.defaultState = () => ({
     v: 1,
+    theme: 'auto', // 'auto' | 'light' | 'dark'
     profile: { sex: 'm', age: 25, height: 175, activity: 1.55, goalWeight: null, pace: 0.5 },
     weeks: {}, // { 'YYYY-MM-DD' (lunes): { key, exercises: [...] } }
     body: {}, // { 'YYYY-MM-DD': { weight } }
@@ -155,6 +156,64 @@
       cur.sets.length === prev.sets.length &&
       cur.sets.every((s, i) => s.goal === prev.sets[i].goal && s.weight === prev.sets[i].weight);
     return allHit && same;
+  };
+
+
+  /* ---------- Mejor serie y veredicto de progresión ---------- */
+  /** Mejor serie = el mayor peso usado y, con ese peso, el máximo de repeticiones. */
+  FA.bestSet = (ex) => {
+    let best = null;
+    ex.sets.forEach((s) => {
+      if (s.reps == null || s.reps <= 0) return;
+      const w = s.weight || 0;
+      if (!best || w > best.weight || (w === best.weight && s.reps > best.reps)) best = { weight: w, reps: s.reps };
+    });
+    return best;
+  };
+
+  /** Mejor serie más reciente anterior a la semana `key` para el ejercicio `id`. */
+  FA.prevBest = (S, key, id) => {
+    const ks = FA.sortedWeekKeys(S).filter((k) => k < key).reverse();
+    for (const k of ks) {
+      const ex = S.weeks[k].exercises.find((e) => e.id === id);
+      const b = ex && FA.bestSet(ex);
+      if (b) return { ...b, key: k };
+    }
+    return null;
+  };
+
+  /**
+   * Compara la mejor serie actual con la anterior.
+   * Más peso = progreso; mismo peso: más reps = progreso, menos = retroceso; menos peso = retroceso.
+   */
+  FA.compareBest = (cur, prev) => {
+    if (!cur || !prev) return null;
+    const dw = +(cur.weight - prev.weight).toFixed(2);
+    const dr = cur.reps - prev.reps;
+    let status, text;
+    if (dw > 0) { status = 'up'; text = `+${dw} kg${dr ? ` (${dr > 0 ? '+' : ''}${dr} reps)` : ''}`; }
+    else if (dw < 0) { status = 'down'; text = `${dw} kg`; }
+    else if (dr > 0) { status = 'up'; text = `+${dr} rep${dr === 1 ? '' : 's'}`; }
+    else if (dr < 0) { status = 'down'; text = `${dr} rep${dr === -1 ? '' : 's'}`; }
+    else { status = 'same'; text = 'igual'; }
+    return { status, text, dw, dr };
+  };
+
+  /** Resumen de progresión de una semana: cuántos ejercicios suben, igualan o bajan. */
+  FA.weekVerdict = (S, key) => {
+    const week = S.weeks[key];
+    const out = { up: 0, same: 0, down: 0, items: [] };
+    week.exercises.forEach((ex) => {
+      const cur = FA.bestSet(ex);
+      const prev = FA.prevBest(S, key, ex.id);
+      const cmp = FA.compareBest(cur, prev);
+      out.items.push({ id: ex.id, name: ex.name, cur, prev, cmp });
+      if (cmp) out[cmp.status]++;
+    });
+    const n = out.up + out.same + out.down;
+    out.n = n;
+    out.status = !n ? null : out.down > out.up ? 'down' : out.up > 0 && out.down === 0 ? 'up' : out.up > out.down ? 'up' : 'same';
+    return out;
   };
 
   /* ---------- Nutrición ---------- */

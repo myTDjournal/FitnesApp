@@ -32,8 +32,12 @@
       .join('')}</div>`;
   const bar = (pct, cls = '') =>
     `<div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(1, pct)) * 100}%"></i></div>`;
+  const themeIcon = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>';
   const header = (eyebrow, title, right = '') =>
-    `<header class="page-head"><div><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1></div>${right}</header>`;
+    `<header class="page-head"><div><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1></div>${right}<button class="theme-btn" data-action="theme-toggle" aria-label="Cambiar entre modo claro y oscuro">${themeIcon}</button></header>`;
+  const VTXT = { up: 'Vas bien', same: 'Sin cambio', down: 'Vas bajando' };
+  const vchip = (c) => (c ? `<span class="chip ${c.status === 'same' ? 'flat' : c.status}">${c.status === 'up' ? '▲' : c.status === 'down' ? '▼' : '●'} ${esc(c.text)}</span>` : '');
+  const bestTxt = (b) => (b ? `${b.weight ? fmt(b.weight, 2) + ' kg × ' : ''}${b.reps}${b.weight ? '' : ' reps'}` : '—');
 
   /* ============ RESUMEN ============ */
   FA.viewResumen = (S, ui) => {
@@ -64,15 +68,22 @@
           ${delta}
         </div></section>`;
 
+      const vd = FA.weekVerdict(S, ui.currentKey);
+      if (vd.n) {
+        const msg = vd.status === 'up' ? 'Tu progresión va bien' : vd.status === 'down' ? 'Tu progresión va baja' : 'Tu progresión va estable';
+        html += `<section class="card verdict ${vd.status}"><div class="v-ico">${vd.status === 'up' ? '▲' : vd.status === 'down' ? '▼' : '●'}</div>
+          <div><strong>${msg}</strong><span class="muted">${vd.up} suben · ${vd.same} igual · ${vd.down} bajan, según tu mejor serie vs la semana anterior</span></div></section>`;
+      }
       html += `<section class="card"><div class="card-head"><h2>Por ejercicio</h2>
         <button class="link" data-action="tab:entreno">Registrar</button></div><div class="list">`;
       cur.exercises.forEach((e) => {
         const s = FA.exStats(e);
+        const bi = vd.items.find((i) => i.id === e.id) || {};
         const c = (cmp.items.find((i) => i.id === e.id) || {}).cmp;
         html += `<div class="li"><div class="li-main"><div class="li-title">${esc(e.name)}</div>
           ${bar(s.pct, s.pct >= 1 ? 'ok' : '')}
-          <div class="li-sub">${s.reps} / ${s.goal} reps · ${s.setsDone}/${s.setsTotal} series</div></div>
-          <div class="li-end">${c ? chip(c.pct, pctText(c.pct)) : ''}</div></div>`;
+          <div class="li-sub">${s.reps} / ${s.goal} reps · ${s.setsDone}/${s.setsTotal} series${bi.cur ? ' · mejor ' + bestTxt(bi.cur) : ''}</div></div>
+          <div class="li-end">${bi.cmp ? vchip(bi.cmp) : c ? chip(c.pct, pctText(c.pct)) : ''}</div></div>`;
       });
       html += '</div></section>';
 
@@ -130,6 +141,7 @@
       const pex = prev && prev.exercises.find((e) => e.id === ex.id);
       const cmp = pex ? FA.compareExercise(ex, pex) : null;
       const hint = pex && FA.progressHint(ex, pex);
+      const bcur = FA.bestSet(ex), bprev = FA.prevBest(S, ui.weekKey, ex.id), bcmp = FA.compareBest(bcur, bprev);
       html += `<section class="card ex">
         <div class="ex-head">
           <input class="ex-name" data-input="ex-name" data-ex="${ex.id}" data-fid="n-${ex.id}" value="${esc(ex.name)}" aria-label="Nombre del ejercicio">
@@ -149,6 +161,9 @@
           <span class="set-status ${ok ? 'ok' : low ? 'low' : ''}">${ok ? '✓' : low ? '–' : ''}</span></div>`;
       });
       html += `</div>`;
+      html += `<div class="best"><span>Mejor serie <b>${bestTxt(bcur)}</b></span>
+        <span class="prev">${bprev ? 'Antes: ' + bestTxt(bprev) + ' (' + weekLabel(bprev.key) + ')' : 'Sin semana anterior para comparar'}</span>
+        ${bcmp ? vchip(bcmp) + `<b>${VTXT[bcmp.status]}</b>` : ''}</div>`;
       if (hint)
         html += `<p class="hint">La semana pasada cumpliste todas las metas. Sube +1 rep o más peso.
           <button class="link" data-action="bump-goal:${ex.id}">Subir meta +1 rep</button></p>`;
@@ -213,11 +228,12 @@
       // Última comparación con datos en ambas semanas
       let cmp = null;
       for (let i = hist.length - 1; i > 0 && !cmp; i--) cmp = FA.compareExercise(hist[i].ex, hist[i - 1].ex);
-      let best = { bestReps: 0, bestWeight: 0 };
-      hist.forEach((h) => { const s = FA.exStats(h.ex); if (s.bestReps > best.bestReps) best = s; });
-      html += `<div class="li col"><div class="li-row"><div class="li-title">${esc(name)}</div>${cmp ? chip(cmp.pct, pctText(cmp.pct)) : ''}</div>
+      const bcur = FA.bestSet(S.weeks[keys[keys.length - 1]].exercises.find((e) => e.id === id) || hist[hist.length - 1].ex);
+      const bcmp = bcur ? FA.compareBest(bcur, FA.prevBest(S, keys[keys.length - 1], id)) : null;
+      const trend = hist.slice(-6).map((h) => { const b = FA.bestSet(h.ex); return b ? bestTxt(b) : '—'; }).join(' → ');
+      html += `<div class="li col"><div class="li-row"><div class="li-title">${esc(name)}</div>${bcmp ? vchip(bcmp) : cmp ? chip(cmp.pct, pctText(cmp.pct)) : ''}</div>
         ${FA.barChart(series, { height: 120 })}
-        <div class="li-sub">${best.bestReps ? `Mejor serie: ${best.bestReps} reps${best.bestWeight ? ' con ' + fmt(best.bestWeight, 1) + ' kg' : ''}` : 'Sin series registradas'}</div></div>`;
+        <div class="li-sub">Mejor serie por semana: ${esc(trend)}</div></div>`;
     });
     return html + '</div></section>';
   };
@@ -374,6 +390,9 @@
   FA.viewAjustes = (S) => {
     const nWeeks = Object.keys(S.weeks).length;
     return header('Datos y respaldo', 'Ajustes') + `
+    <section class="card"><div class="card-head"><h2>Apariencia</h2>
+      ${seg([['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']], S.theme || 'auto', 'theme')}</div>
+      <p class="muted">Automático sigue el modo de tu teléfono.</p></section>
     <section class="card"><div class="card-head"><h2>Respaldo</h2></div>
       <p class="muted">Tus datos viven en este dispositivo. Descarga un respaldo para pasarlos a tu computadora o al celular, o para no perderlos.</p>
       <div class="row"><button class="btn primary" data-action="export">Descargar respaldo</button>
