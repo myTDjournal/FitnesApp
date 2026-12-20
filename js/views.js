@@ -34,7 +34,7 @@
     `<div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(1, pct)) * 100}%"></i></div>`;
   const themeIcon = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>';
   const header = (eyebrow, title, right = '') =>
-    `<header class="page-head"><div><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1></div>${right}<button class="theme-btn" data-action="theme-toggle" aria-label="Cambiar entre modo claro y oscuro">${themeIcon}</button></header>`;
+    `<header class="page-head"><div><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1></div>${right}<div class="head-actions"><button class="pill" data-action="${FA.demoMode ? 'demo-exit' : 'demo-enter'}">${FA.demoMode ? 'Salir del ejemplo' : 'Ejemplo'}</button><button class="theme-btn" data-action="theme-toggle" aria-label="Cambiar entre modo claro y oscuro">${themeIcon}</button></div></header>`;
   const VTXT = { up: 'Vas bien', same: 'Sin cambio', down: 'Vas bajando' };
   const vchip = (c) => (c ? `<span class="chip ${c.status === 'same' ? 'flat' : c.status}">${c.status === 'up' ? '▲' : c.status === 'down' ? '▼' : '●'} ${esc(c.text)}</span>` : '');
   const bestTxt = (b) => (b ? `${b.weight ? fmt(b.weight, 2) + ' kg × ' : ''}${b.reps}${b.weight ? '' : ' reps'}` : '—');
@@ -201,7 +201,7 @@
             ${FA.DOW_NAMES.map((n, i) => `<option value="${i}" ${ex.dow === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
         </div>
         <div class="ex-meta"><span>${st.reps}/${st.goal} reps</span>${cmp ? chip(cmp.pct, `${cmp.delta > 0 ? '+' : ''}${cmp.delta} vs sem. ant.`) : ''}</div>
-        <div class="set-grid"><div class="set-row head"><span>Serie</span><span>Peso (kg)</span><span>Meta</span><span>Reps</span><span></span></div>`;
+        <div class="set-grid"><div class="set-row head"><span>Serie</span><span>Peso (kg)</span><span>Meta</span><span>Reps</span><span>Ant.</span><span></span></div>`;
       ex.sets.forEach((s, i) => {
         const ok = s.reps != null && s.reps >= s.goal;
         const low = s.reps != null && s.reps < s.goal;
@@ -210,7 +210,8 @@
           <span class="set-n">${i + 1}</span>
           <input class="num" inputmode="decimal" data-input="set-weight" data-ex="${ex.id}" data-idx="${i}" data-fid="w-${ex.id}-${i}" value="${s.weight || ''}" placeholder="0" aria-label="Peso serie ${i + 1}">
           <input class="num" inputmode="numeric" data-input="set-goal" data-ex="${ex.id}" data-idx="${i}" data-fid="g-${ex.id}-${i}" value="${s.goal || ''}" placeholder="0" aria-label="Meta serie ${i + 1}">
-          <input class="num reps ${ok ? 'ok' : low ? 'low' : ''}" inputmode="numeric" data-input="set-reps" data-ex="${ex.id}" data-idx="${i}" data-fid="r-${ex.id}-${i}" value="${s.reps == null ? '' : s.reps}" placeholder="${ph}" aria-label="Repeticiones serie ${i + 1}">
+          <input class="num reps ${ok ? 'ok' : low ? 'low' : ''}" inputmode="numeric" data-input="set-reps" data-ex="${ex.id}" data-idx="${i}" data-fid="r-${ex.id}-${i}" value="${s.reps == null ? '' : s.reps}" aria-label="Repeticiones serie ${i + 1}">
+          <span class="set-prev" title="Repeticiones de la semana anterior">${ph === '' ? '–' : ph}</span>
           <span class="set-status ${ok ? 'ok' : low ? 'low' : ''}">${ok ? '✓' : low ? '–' : ''}</span></div>`;
       });
       html += `</div>`;
@@ -223,7 +224,6 @@
       html += `<div class="ex-actions">
         <button class="btn small" data-action="add-set:${ex.id}">+ Serie</button>
         <button class="btn small" data-action="del-set:${ex.id}" ${ex.sets.length <= 1 ? 'disabled' : ''}>− Serie</button>
-        <button class="btn small" data-action="bump-goal:${ex.id}">Meta +1</button>
         <button class="btn small danger" data-action="del-ex:${ex.id}">Eliminar</button></div></section>`;
     });
 
@@ -232,7 +232,7 @@
       <div class="grid3">
         <label class="field"><span>Series</span><input name="sets" type="number" min="1" max="12" value="3" inputmode="numeric"></label>
         <label class="field"><span>Peso (kg)</span><input name="weight" inputmode="decimal" placeholder="0"></label>
-        <label class="field"><span>Meta reps</span><input name="goal" type="number" min="1" max="100" value="10" inputmode="numeric"></label>
+        <label class="field"><span>Repeticiones</span><input name="goal" type="number" min="1" max="100" value="10" inputmode="numeric"></label>
       </div>
       <label class="field"><span>Día</span><select name="dow">
         <option value="" ${typeof ui.day === 'number' ? '' : 'selected'}>Sin día</option>
@@ -281,20 +281,30 @@
   }
 
   function comparativas(S, ui) {
-    const pairs = FA.biweeklyPairs(S, ui.today);
-    if (!pairs.length) return '';
-    const open = pairs.filter((p) => p.open).reverse();
-    const archived = pairs.filter((p) => !p.open).reverse();
+    const list = FA.weeklyComparisons(S, ui.today);
+    const first = FA.firstWeekKey(S);
+    if (!list.length) {
+      return first ? `<section class="card"><div class="card-head"><h2>Comparativa semana con semana</h2></div>
+        <p class="muted">Esta es tu <b>semana 1</b>: es la base. Cuando registres la semana 2 verás aquí cómo te fue contra la 1, y así cada semana contra la anterior.</p></section>` : '';
+    }
+    const open = list.filter((p) => p.open).reverse();
+    const archived = list.filter((p) => !p.open).reverse();
+    const curEmpty = open.length && !open[0].bHasData;
     let h = '';
     open.forEach((p) => {
-      h += `<section class="card pair"><div class="card-head"><h2>Comparativa · Sem ${p.aNum} vs ${p.bNum}</h2>${pchip(p.status, p.bExists ? PV[p.status] : 'En curso')}</div>
-        <p class="foot top">Se compara tu mejor serie (el mayor peso y, con ese peso, el máximo de repeticiones) de cada ejercicio entre dos semanas. ${p.bExists ? '' : 'Cuando termine la semana ' + p.bNum + ' verás el resultado aquí.'}</p>
+      if (!p.bHasData) {
+        h += `<section class="card"><div class="card-head"><h2>Semana ${p.bNum} en curso</h2>${pchip('same', 'Por registrar')}</div>
+          <p class="muted">Se compara con la semana ${p.aNum} en cuanto llenes tus series. Mientras tanto, abajo tienes el resultado de la semana anterior.</p></section>`;
+        return;
+      }
+      h += `<section class="card pair"><div class="card-head"><h2>Semana ${p.bNum} vs ${p.aNum}</h2>${pchip(p.status, PV[p.status])}</div>
+        <p class="foot top">La semana ${p.aNum} es la base. Se compara tu mejor serie (el mayor peso y, con ese peso, el máximo de repeticiones) de cada ejercicio. La semana ${p.bNum} sigue en curso: los resultados cambian mientras registras.</p>
         ${pairBody(p)}</section>`;
     });
     if (archived.length) {
-      h += `<div class="arch-title"><h2>Archivadas</h2><span class="muted">${archived.length}</span></div>`;
-      archived.forEach((p) => {
-        h += `<details class="arch"><summary><div class="arch-main"><b>Sem ${p.aNum} vs ${p.bNum}</b><small>${weekLabel(p.aKey)} · ${weekLabel(p.bKey)}</small></div>
+      h += `<div class="arch-title"><h2>Semanas anteriores</h2><span class="muted">${archived.length}</span></div>`;
+      archived.forEach((p, i) => {
+        h += `<details class="arch" ${i === 0 && curEmpty ? 'open' : ''}><summary><div class="arch-main"><b>Semana ${p.bNum} vs ${p.aNum}</b><small>${weekLabel(p.bKey)}</small></div>
           <div class="arch-end">${pchip(p.status, PV[p.status])}<small>${pcounts(p.counts)}</small></div></summary>
           <div class="arch-body">${pairBody(p)}</div></details>`;
       });

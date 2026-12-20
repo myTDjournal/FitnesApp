@@ -304,14 +304,56 @@ test('comparePair agrupa por día y da veredicto por día y general', () => {
   assert.deepEqual(p.worse.map((r) => r.name), ['Sentadilla']);
 });
 
-test('biweeklyPairs: 1 vs 2 abierta mientras dura la semana 2; archivada después', () => {
-  const S = pairFixture();
-  let pairs = FA.biweeklyPairs(S, '2026-12-16');
-  assert.equal(pairs.length, 1);
-  assert.deepEqual([pairs[0].aNum, pairs[0].bNum, pairs[0].open], [1, 2, true]);
-  FA.ensureWeek(S, '2026-12-21'); // la app crea la semana en curso al abrirse
-  pairs = FA.biweeklyPairs(S, '2026-12-22'); // ya empezó la semana 3
-  assert.equal(pairs.length, 2);
-  assert.equal(pairs[0].open, false);          // 1 vs 2 archivada
-  assert.deepEqual([pairs[1].aNum, pairs[1].bNum, pairs[1].open], [3, 4, true]);
+test('weeklyComparisons: cada semana contra la anterior (2 vs 1, 3 vs 2, 4 vs 3)', () => {
+  const S = pairFixture();                       // semanas 1 (7 dic) y 2 (14 dic)
+  let list = FA.weeklyComparisons(S, '2026-12-16');
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].bNum, list[0].aNum, list[0].open], [2, 1, true]);
+  FA.ensureWeek(S, '2026-12-21');                // semana 3
+  FA.ensureWeek(S, '2026-12-28');                // semana 4
+  list = FA.weeklyComparisons(S, '2026-12-30');
+  assert.deepEqual(list.map((p) => [p.bNum, p.aNum, p.open]), [[2, 1, false], [3, 2, false], [4, 3, true]]);
+  assert.equal(list[2].bHasData, false);         // la semana en curso aún está vacía
+});
+
+test('weeklyComparisons: la primera semana sola no genera comparativa', () => {
+  const S = FA.defaultState();
+  const w = FA.ensureWeek(S, '2026-12-14');
+  w.exercises.push(FA.newExercise('A', { sets: 1, dow: 0 }));
+  w.exercises[0].sets[0].reps = 5;
+  assert.deepEqual(FA.weeklyComparisons(S, '2026-12-16'), []);
+});
+
+test('la semana nueva se crea vacía y editar un día no toca los demás', () => {
+  const S = FA.defaultState();
+  const w1 = FA.ensureWeek(S, '2026-12-14');
+  const lun = FA.newExercise('Press', { sets: 3, weight: 60, goal: 8, dow: 0 });
+  const mar = FA.newExercise('Remo', { sets: 3, weight: 50, goal: 10, dow: 1 });
+  w1.exercises.push(lun, mar);
+  lun.sets.forEach((s) => (s.reps = 8));   // se llena solo el lunes
+  lun.sets.push({ weight: 60, goal: 8, reps: 8 }); // y se le agrega una serie
+  assert.ok(mar.sets.every((s) => s.reps === null));
+  assert.equal(mar.sets.length, 3);
+  const w2 = FA.ensureWeek(S, '2026-12-21');
+  w2.exercises.forEach((e) => assert.ok(e.sets.every((s) => s.reps === null)));
+  assert.equal(w2.exercises[0].sets.length, 4);      // la estructura sí se replica
+  w2.exercises[0].sets[0].reps = 9;                  // llenar la semana 2 no cambia la 1
+  assert.equal(lun.sets[0].reps, 8);
+});
+
+test('buildDemoState: 3 semanas llenas + semana actual, con comparativas consecutivas', () => {
+  const today = '2026-12-23'; // miércoles
+  const S = FA.buildDemoState(today);
+  const keys = FA.sortedWeekKeys(S);
+  assert.equal(keys.length, 4);
+  keys.slice(0, 3).forEach((k) => {
+    const t = FA.weekTotals(S.weeks[k]);
+    assert.equal(t.setsDone, t.setsTotal);           // semanas 1–3 completas
+    assert.ok(S.weeks[k].exercises.length >= 10);
+  });
+  const cur = FA.weekTotals(S.weeks[keys[3]]);
+  assert.ok(cur.setsDone > 0 && cur.setsDone < cur.setsTotal); // lunes y martes llenos, el resto vacío
+  const list = FA.weeklyComparisons(S, today);
+  assert.deepEqual(list.map((p) => [p.bNum, p.aNum]), [[2, 1], [3, 2], [4, 3]]);
+  assert.ok(list[0].counts.up > 0 && list[1].counts.down > 0); // hay mejoras y retrocesos de ejemplo
 });

@@ -303,22 +303,75 @@
     };
   };
 
-  /** Todas las comparativas de 2 semanas. `open` = la pareja aún no termina (se muestra completa); el resto se archiva. */
-  FA.biweeklyPairs = (S, todayKey) => {
+  /**
+   * Comparativas semana con semana: la semana 2 contra la 1, la 3 contra la 2, etc.
+   * La semana anterior es la base. `open` = la semana evaluada es la actual (se muestra completa);
+   * las demás se archivan.
+   */
+  FA.weeklyComparisons = (S, todayKey) => {
     const first = FA.firstWeekKey(S);
     if (!first) return [];
     const cur = FA.mondayKey(FA.parseKey(todayKey));
-    const pairs = [];
-    for (let i = 0, a = first; a <= cur; i++, a = FA.addDays(first, 14 * i)) {
-      const b = FA.addDays(a, 7);
-      if (!S.weeks[a] && !S.weeks[b]) continue;
-      pairs.push({
-        aKey: a, bKey: b, aNum: 2 * i + 1, bNum: 2 * i + 2,
-        bExists: !!S.weeks[b], open: todayKey <= FA.addDays(b, 6),
+    const keys = FA.sortedWeekKeys(S).filter((k) => k >= first && k <= cur);
+    const out = [];
+    for (let i = 1; i < keys.length; i++) {
+      const a = keys[i - 1], b = keys[i];
+      out.push({
+        aKey: a, bKey: b, aNum: FA.weekNumber(S, a), bNum: FA.weekNumber(S, b),
+        bExists: true, open: b === cur, bHasData: FA.weekTotals(S.weeks[b]).setsDone > 0,
         ...FA.comparePair(S, a, b),
       });
     }
-    return pairs;
+    return out;
+  };
+
+  /* ---------- Ejemplo: 3 semanas ya llenas ---------- */
+  FA.buildDemoState = (todayKey) => {
+    const S = FA.defaultState();
+    const cur = FA.mondayKey(FA.parseKey(todayKey));
+    // [nombre, día (0=lunes), reps objetivo, semana1, semana2, semana3]; cada semana = [peso, [reps por serie]]
+    const PLAN = [
+      ['Press banca', 0, 8, [60, [8, 7, 6, 6]], [60, [8, 8, 7, 6]], [62.5, [7, 6, 6, 5]]],
+      ['Press inclinado con mancuernas', 0, 10, [24, [10, 9, 8]], [24, [10, 10, 9]], [24, [10, 10, 10]]],
+      ['Fondos', 0, 12, [0, [12, 10, 9]], [0, [12, 11, 10]], [0, [12, 12, 10]]],
+      ['Dominadas', 1, 8, [0, [8, 6, 5, 5]], [0, [8, 7, 6, 5]], [0, [8, 7, 6, 6]]],
+      ['Remo con barra', 1, 10, [50, [10, 10, 9]], [50, [10, 10, 10]], [55, [8, 8, 7]]],
+      ['Curl de bíceps', 1, 12, [14, [12, 11, 10]], [14, [12, 11, 10]], [14, [11, 10, 10]]],
+      ['Sentadilla', 3, 8, [80, [8, 8, 7, 7]], [82.5, [8, 7, 7, 6]], [82.5, [8, 8, 7, 6]]],
+      ['Prensa de piernas', 3, 12, [140, [12, 12, 10]], [140, [12, 11, 10]], [150, [10, 10, 9]]],
+      ['Peso muerto rumano', 3, 10, [70, [10, 10, 9]], [70, [9, 9, 9]], [70, [10, 10, 9]]],
+      ['Press militar', 4, 8, [40, [8, 7, 6]], [40, [8, 8, 6]], [42.5, [7, 6, 6]]],
+      ['Elevaciones laterales', 4, 15, [8, [15, 13, 12]], [8, [15, 14, 12]], [8, [15, 15, 13]]],
+      ['Extensión de tríceps', 4, 12, [20, [12, 11, 10]], [20, [12, 12, 10]], [20, [12, 12, 11]]],
+      ['Abdomen en polea', 5, 20, [0, [20, 18, 15]], [0, [20, 20, 16]], [0, [20, 20, 18]]],
+    ];
+    const ids = PLAN.map(() => FA.uid());
+    [-21, -14, -7].forEach((off, w) => {
+      const key = FA.addDays(cur, off);
+      S.weeks[key] = {
+        key,
+        exercises: PLAN.map((pl, i) => {
+          const [weight, reps] = pl[3 + w];
+          return { id: ids[i], name: pl[0], dow: pl[1], from: null,
+            sets: reps.map((r) => ({ weight, goal: pl[2], reps: r })) };
+        }),
+      };
+    });
+    // Semana actual: se crea vacía a partir de la anterior; los días que ya pasaron quedan llenos
+    const week = FA.ensureWeek(S, cur);
+    const todayDow = FA.dowOf(todayKey);
+    week.exercises.forEach((e, i) => {
+      if (e.dow != null && e.dow < todayDow) {
+        const [, reps] = PLAN[i][5];
+        e.sets.forEach((st, j) => { st.reps = Math.min(reps[j] + (j === 0 ? 1 : 0), st.goal + 2); });
+      }
+    });
+    S.body[todayKey] = { weight: 72.4 };
+    S.body[FA.addDays(todayKey, -7)] = { weight: 72.0 };
+    S.body[FA.addDays(todayKey, -14)] = { weight: 71.6 };
+    S.profile.goalWeight = 78;
+    S.updatedAt = Date.now();
+    return S;
   };
 
   /* ---------- Mejor serie y veredicto de progresión ---------- */

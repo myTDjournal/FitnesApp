@@ -10,7 +10,10 @@
   const $app = document.getElementById('app');
   const $nav = document.getElementById('nav');
 
+  let realS = null; // datos reales mientras se ve el ejemplo
+  let backupUi = null;
   const save = (touch) => {
+    if (ui.demo) return true; // el ejemplo nunca se guarda
     if (touch) { S.updatedAt = Date.now(); if (FA.Sync) FA.Sync.changed(); }
     return FA.Store.save(S);
   };
@@ -48,7 +51,10 @@
     if (a && a.dataset && a.dataset.fid) {
       keep = { fid: a.dataset.fid, value: a.value, s: a.selectionStart, e: a.selectionEnd };
     }
-    $app.innerHTML = VIEWS[ui.tab](S, ui);
+    FA.demoMode = !!ui.demo;
+    const banner = ui.demo
+      ? '<div class="demo-banner"><span><b>Modo ejemplo</b>: 3 semanas ya llenas. Tus datos reales no se tocan.</span><button data-action="demo-exit">Salir</button></div>' : '';
+    $app.innerHTML = banner + VIEWS[ui.tab](S, ui);
     $nav.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.action === 'tab:' + ui.tab));
     if (keep) {
       const el = $app.querySelector('[data-fid="' + keep.fid + '"]');
@@ -164,6 +170,22 @@
       }
     },
     'load-demo': loadDemo,
+    'demo-enter'() {
+      if (ui.demo) return;
+      realS = S;
+      backupUi = { tab: ui.tab, weekKey: ui.weekKey, day: ui.day, calMonth: ui.calMonth, nutDate: ui.nutDate };
+      ui.demo = true;
+      S = FA.buildDemoState(ui.today);
+      ui.weekKey = ui.currentKey; ui.day = FA.dowOf(ui.today); ui.calMonth = ui.today.slice(0, 7); ui.tab = 'resumen';
+      render(); window.scrollTo(0, 0);
+    },
+    'demo-exit'() {
+      if (!ui.demo) return;
+      ui.demo = false;
+      S = realS; realS = null;
+      Object.assign(ui, backupUi || {});
+      refreshDates(); render(); window.scrollTo(0, 0);
+    },
     'sync-login'() { FA.Sync.signIn(); },
     'sync-now'() { FA.Sync.syncNow({ interactive: true }); },
     'sync-logout'() { if (confirm('¿Cerrar sesión? Tus datos se quedan en este dispositivo y en tu Drive.')) { FA.Sync.signOut(); render(); } },
@@ -176,6 +198,7 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
     reset() {
+      if (ui.demo) return alert('Sal del ejemplo primero.');
       if (!confirm('Esto borra TODOS tus datos de este dispositivo. ¿Continuar?')) return;
       if (FA.Sync) FA.Sync.signOut(); // para no vaciar el Drive por accidente
       FA.Store.clear();
@@ -197,7 +220,7 @@
   /* ---------- Entradas (input) ---------- */
   const inputs = {
     'ex-name'(el) { forEachEx(el.dataset.ex, (e) => { e.name = el.value; }); },
-    'ex-dow'(el) { forEachEx(el.dataset.ex, (e) => { e.dow = el.value === '' ? null : Number(el.value); }); },
+    'ex-dow'(el) { forEachEx(el.dataset.ex, (e) => { e.dow = el.value === '' ? null : Number(el.value); }, ui.weekKey); },
     'set-weight'(el) {
       const e = viewedEx(el.dataset.ex); const n = num(el.value);
       if (e) e.sets[el.dataset.idx].weight = isNaN(n) ? 0 : Math.max(0, n);
@@ -221,6 +244,7 @@
     },
     'food-query'(el) { ui.foodQuery = el.value; },
     import(el) {
+      if (ui.demo) { alert('Sal del ejemplo primero.'); el.value = ''; return; }
       const f = el.files && el.files[0]; if (!f) return;
       const r = new FileReader();
       r.onload = () => {
@@ -314,8 +338,9 @@
   render();
   if (FA.Sync) {
     FA.Sync.init({
-      get: () => S,
+      get: () => (ui.demo ? realS : S),
       apply(data, at) {
+        if (ui.demo) { realS = FA.Store.normalize(data); realS.updatedAt = at; return; }
         S = FA.Store.normalize(data);
         S.updatedAt = at;
         ui.weekKey = null;
