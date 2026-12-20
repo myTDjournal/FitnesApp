@@ -42,7 +42,7 @@
     return {
       id: FA.uid(),
       name,
-      day: o.day || '',
+      dow: o.dow == null ? null : o.dow, // día de la semana: 0 = lunes … 6 = domingo; null = sin día
       sets: Array.from({ length: n }, () => ({ weight: o.weight || 0, goal: o.goal || 10, reps: null })),
     };
   };
@@ -53,7 +53,7 @@
     exercises: prev.exercises.map((e) => ({
       id: e.id,
       name: e.name,
-      day: e.day,
+      dow: e.dow == null ? null : e.dow,
       sets: e.sets.map((s) => ({ weight: s.weight, goal: s.goal, reps: null })),
     })),
   });
@@ -159,6 +159,91 @@
     return allHit && same;
   };
 
+
+
+  /* ---------- Días y calendario ---------- */
+  FA.DOW_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  FA.DOW_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  FA.dowOf = (key) => (FA.parseKey(key).getDay() + 6) % 7;
+
+  /** "Miércoles · pecho" → 2. Devuelve null si no reconoce un día. */
+  FA.parseDay = (text) => {
+    const t = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const names = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'];
+    const i = names.findIndex((n) => t.includes(n));
+    return i < 0 ? null : i;
+  };
+
+  /** Ejercicios planeados ese día de la semana (0 = lunes). */
+  FA.exercisesOnDay = (week, dow) => week.exercises.filter((e) => e.dow === dow);
+
+  /**
+   * Estado de un día para el calendario:
+   *  rest = descanso (sin ejercicios) · done = todas las series llenas · partial = algunas
+   *  missed = día pasado con rutina y nada registrado · pending = hoy/futuro por hacer · none = sin registro
+   */
+  FA.dayStatus = (S, key, todayKey) => {
+    const wk = FA.mondayKey(FA.parseKey(key));
+    let week = S.weeks[wk];
+    let projected = false;
+    if (!week) {
+      if (wk <= FA.mondayKey(FA.parseKey(todayKey))) return { status: 'none', planned: 0 };
+      // semana futura: se proyecta con la estructura de la última semana registrada
+      const ks = FA.sortedWeekKeys(S).filter((k) => k < wk);
+      week = ks.length ? S.weeks[ks[ks.length - 1]] : null;
+      if (!week) return { status: 'none', planned: 0 };
+      projected = true;
+    }
+    const exs = FA.exercisesOnDay(week, FA.dowOf(key));
+    if (!exs.length) return { status: 'rest', planned: 0 };
+    let total = 0, done = 0;
+    exs.forEach((e) => e.sets.forEach((st) => { total++; if (!projected && st.reps != null) done++; }));
+    let status;
+    if (done === total) status = 'done';
+    else if (done > 0) status = 'partial';
+    else status = key < todayKey ? 'missed' : 'pending';
+    return { status, planned: exs.length, total, done };
+  };
+
+  /** Celdas del mes (semanas de lunes a domingo). `month` = 'YYYY-MM'. */
+  FA.monthCells = (S, month, todayKey) => {
+    const [y, m] = month.split('-').map(Number);
+    const first = new Date(y, m - 1, 1);
+    const last = new Date(y, m, 0);
+    const cells = [];
+    for (let i = 0; i < (first.getDay() + 6) % 7; i++) cells.push(null);
+    for (let d = 1; d <= last.getDate(); d++) {
+      const key = FA.dateKey(new Date(y, m - 1, d));
+      cells.push({ key, day: d, today: key === todayKey, ...FA.dayStatus(S, key, todayKey) });
+    }
+    return cells;
+  };
+
+  /** Resumen del mes: días entrenados vs. planeados (hasta hoy). */
+  FA.monthStats = (cells, todayKey) => {
+    let planned = 0, done = 0, partial = 0, missed = 0;
+    cells.forEach((c) => {
+      if (!c || c.key > todayKey || !c.planned) return;
+      if (c.status === 'done') { planned++; done++; }
+      else if (c.status === 'partial') { planned++; partial++; }
+      else if (c.status === 'missed') { planned++; missed++; }
+      else if (c.status === 'pending') { /* hoy aún sin hacer: no cuenta como fallo */ }
+    });
+    return { planned, done, partial, missed, pct: planned ? done / planned : 0 };
+  };
+
+  /** Racha: días de entreno planeados completados seguidos (hoy pendiente no corta la racha). */
+  FA.streak = (S, todayKey) => {
+    let n = 0, key = todayKey;
+    for (let i = 0; i < 180; i++) {
+      const d = FA.dayStatus(S, key, todayKey);
+      if (d.status === 'done') n++;
+      else if (d.status === 'partial' || d.status === 'missed') break;
+      else if (d.status === 'none') break;
+      key = FA.addDays(key, -1);
+    }
+    return n;
+  };
 
   /* ---------- Mejor serie y veredicto de progresión ---------- */
   /** Mejor serie = el mayor peso usado y, con ese peso, el máximo de repeticiones. */

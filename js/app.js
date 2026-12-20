@@ -5,7 +5,7 @@
   let S = FA.Store.load();
   const ui = {
     tab: 'resumen', weekKey: null, currentKey: null, today: null,
-    metric: 'reps', nutTab: 'hoy', nutDate: null, foodQuery: '',
+    day: null, calMonth: null, metric: 'reps', nutTab: 'hoy', nutDate: null, foodQuery: '',
   };
   const $app = document.getElementById('app');
   const $nav = document.getElementById('nav');
@@ -31,6 +31,8 @@
     FA.ensureWeek(S, ui.currentKey);
     if (!ui.weekKey || wasCurrent || !S.weeks[ui.weekKey]) ui.weekKey = ui.currentKey;
     if (!ui.nutDate || ui.nutDate > ui.today) ui.nutDate = ui.today;
+    if (ui.day == null) ui.day = FA.dowOf(ui.today);
+    if (!ui.calMonth) ui.calMonth = ui.today.slice(0, 7);
     save();
   }
 
@@ -70,14 +72,15 @@
   function loadDemo() {
     const w = FA.ensureWeek(S, ui.currentKey);
     const demo = [
-      { name: 'Press banca', day: 'Lunes', sets: 4, weight: 60, goal: 8 },
-      { name: 'Sentadilla', day: 'Miércoles', sets: 3, weight: 80, goal: 10 },
-      { name: 'Peso muerto', day: 'Viernes', sets: 3, weight: 100, goal: 6 },
+      { name: 'Press banca', dow: 0, sets: 4, weight: 60, goal: 8 },
+      { name: 'Sentadilla', dow: 2, sets: 3, weight: 80, goal: 10 },
+      { name: 'Peso muerto', dow: 4, sets: 3, weight: 100, goal: 6 },
     ];
     demo.forEach((d) => {
       if (!w.exercises.some((e) => e.name === d.name)) w.exercises.push(FA.newExercise(d.name, d));
     });
     ui.weekKey = ui.currentKey;
+    ui.day = 0;
     ui.tab = 'entreno';
     commit();
   }
@@ -89,6 +92,19 @@
       const ks = FA.sortedWeekKeys(S);
       const i = ks.indexOf(ui.weekKey) + Number(d);
       if (i >= 0 && i < ks.length && ks[i] <= ui.currentKey) { ui.weekKey = ks[i]; render(); }
+    },
+    day([d]) { ui.day = d === 'x' ? 'x' : Number(d); render(); },
+    cal([d]) {
+      const [y, m] = ui.calMonth.split('-').map(Number);
+      const dt = new Date(y, m - 1 + Number(d), 1);
+      ui.calMonth = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0');
+      render();
+    },
+    goday([key]) {
+      const wk = FA.mondayKey(FA.parseKey(key));
+      if (!S.weeks[wk]) return;
+      ui.weekKey = wk; ui.day = FA.dowOf(key); ui.tab = 'entreno';
+      render(); window.scrollTo(0, 0);
     },
     nut([t]) { ui.nutTab = t; render(); },
     nutday([d]) {
@@ -172,7 +188,7 @@
   /* ---------- Entradas (input) ---------- */
   const inputs = {
     'ex-name'(el) { forEachEx(el.dataset.ex, (e) => { e.name = el.value; }); },
-    'ex-day'(el) { forEachEx(el.dataset.ex, (e) => { e.day = el.value; }); },
+    'ex-dow'(el) { forEachEx(el.dataset.ex, (e) => { e.dow = el.value === '' ? null : Number(el.value); }); },
     'set-weight'(el) {
       const e = viewedEx(el.dataset.ex); const n = num(el.value);
       if (e) e.sets[el.dataset.idx].weight = isNaN(n) ? 0 : Math.max(0, n);
@@ -231,7 +247,7 @@
         sets: parseInt(fd.get('sets'), 10) || 3,
         weight: Math.max(0, num(fd.get('weight')) || 0),
         goal: parseInt(fd.get('goal'), 10) || 10,
-        day: String(fd.get('day') || '').trim(),
+        dow: fd.get('dow') === '' || fd.get('dow') == null ? null : Number(fd.get('dow')),
       }));
     },
     'add-meal'(fd) {

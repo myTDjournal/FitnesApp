@@ -185,3 +185,59 @@ test('Sync.decide: quién cambió desde la última sincronización', () => {
   assert.equal(d(5, 9, 5), 'pull');      // solo cambió Drive
   assert.equal(d(8, 9, 5), 'conflict');  // cambiaron ambos
 });
+
+test('parseDay reconoce días con acentos y texto extra', () => {
+  assert.equal(FA.parseDay('Lunes'), 0);
+  assert.equal(FA.parseDay('miércoles · pecho'), 2);
+  assert.equal(FA.parseDay('SÁBADO'), 5);
+  assert.equal(FA.parseDay('pecho'), null);
+  assert.equal(FA.parseDay(''), null);
+});
+
+test('Store.normalize migra el campo day a dow', () => {
+  const s = FA.Store.normalize({ weeks: { '2026-12-14': { key: '2026-12-14', exercises: [
+    { id: 'a', name: 'A', day: 'Viernes', sets: [] }, { id: 'b', name: 'B', day: '', sets: [] } ] } } });
+  const ex = s.weeks['2026-12-14'].exercises;
+  assert.equal(ex[0].dow, 4);
+  assert.equal(ex[1].dow, null);
+  assert.equal('day' in ex[0], false);
+});
+
+test('dayStatus: done, partial, missed, pending, rest y none', () => {
+  const S = FA.defaultState();
+  const w = FA.ensureWeek(S, '2026-12-14'); // lunes 14
+  const a = FA.newExercise('A', { sets: 2, dow: 0 }); // lunes
+  const b = FA.newExercise('B', { sets: 2, dow: 2 }); // miércoles
+  const c = FA.newExercise('C', { sets: 2, dow: 4 }); // viernes
+  w.exercises.push(a, b, c);
+  a.sets.forEach((s) => (s.reps = 8));      // lunes completo
+  b.sets[0].reps = 8;                       // miércoles parcial
+  const today = '2026-12-18';               // viernes (aún sin hacer)
+  assert.equal(FA.dayStatus(S, '2026-12-14', today).status, 'done');
+  assert.equal(FA.dayStatus(S, '2026-12-15', today).status, 'rest');
+  assert.equal(FA.dayStatus(S, '2026-12-16', today).status, 'partial');
+  assert.equal(FA.dayStatus(S, '2026-12-18', today).status, 'pending');
+  assert.equal(FA.dayStatus(S, '2026-12-19', today).status, 'rest');
+  assert.equal(FA.dayStatus(S, '2026-12-10', today).status, 'none');       // semana sin registro
+  assert.equal(FA.dayStatus(S, '2026-12-21', today).status, 'pending');    // se proyecta la siguiente semana
+  assert.equal(FA.dayStatus(S, '2026-12-23', '2026-12-25').status, 'none'); // semana sin registro ya pasada
+  c.sets.forEach((s) => (s.reps = null));
+  assert.equal(FA.dayStatus(S, '2026-12-18', '2026-12-19').status, 'missed');
+});
+
+test('monthCells, monthStats y streak', () => {
+  const S = FA.defaultState();
+  const w = FA.ensureWeek(S, '2026-12-14');
+  const a = FA.newExercise('A', { sets: 1, dow: 0 }), b = FA.newExercise('B', { sets: 1, dow: 2 });
+  w.exercises.push(a, b);
+  a.sets[0].reps = 5; // lunes hecho, miércoles sin hacer
+  const today = '2026-12-19';
+  const cells = FA.monthCells(S, '2026-12', today);
+  assert.equal(cells.filter(Boolean).length, 31);
+  assert.equal(cells.findIndex((c) => c && c.day === 1), 1); // 1 dic 2026 es martes
+  const st = FA.monthStats(cells, today);
+  assert.deepEqual([st.planned, st.done, st.missed], [2, 1, 1]);
+  assert.equal(FA.streak(S, today), 0); // el miércoles perdido corta la racha
+  b.sets[0].reps = 5;
+  assert.equal(FA.streak(S, today), 2);
+});

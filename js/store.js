@@ -28,6 +28,12 @@
     /** Completa campos faltantes para tolerar respaldos de versiones anteriores. */
     normalize(d) {
       const base = FA.defaultState();
+      if (d && d.weeks && typeof d.weeks === 'object') {
+        Object.keys(d.weeks).forEach((k) => (d.weeks[k].exercises || []).forEach((e) => {
+          if (e.dow === undefined) e.dow = FA.parseDay(e.day); // migra el texto libre de versiones anteriores
+          delete e.day;
+        }));
+      }
       if (!d || typeof d !== 'object' || typeof d.weeks !== 'object') throw new Error('Archivo no válido');
       return {
         v: 1,

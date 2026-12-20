@@ -39,6 +39,33 @@
   const vchip = (c) => (c ? `<span class="chip ${c.status === 'same' ? 'flat' : c.status}">${c.status === 'up' ? '▲' : c.status === 'down' ? '▼' : '●'} ${esc(c.text)}</span>` : '');
   const bestTxt = (b) => (b ? `${b.weight ? fmt(b.weight, 2) + ' kg × ' : ''}${b.reps}${b.weight ? '' : ' reps'}` : '—');
 
+
+  /* ---------- Calendario de entrenos ---------- */
+  function calendarCard(S, ui) {
+    const [y, m] = ui.calMonth.split('-').map(Number);
+    const title = new Date(y, m - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+    const cells = FA.monthCells(S, ui.calMonth, ui.today);
+    const st = FA.monthStats(cells, ui.today);
+    const streak = FA.streak(S, ui.today);
+    const hasPlan = Object.keys(S.weeks).some((k) => S.weeks[k].exercises.some((e) => e.dow != null));
+    let html = `<section class="card"><div class="card-head"><h2 class="cal-title">${title}</h2>
+      <div class="cal-nav"><button class="icon-btn small" data-action="cal:-1" aria-label="Mes anterior">‹</button>
+      <button class="icon-btn small" data-action="cal:1" aria-label="Mes siguiente">›</button></div></div>`;
+    if (!hasPlan) return html + '<p class="muted">Asigna un día de la semana a tus ejercicios en Entreno y aquí verás qué días entrenas y cuáles no.</p></section>';
+    html += '<div class="cal">' + ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span class="cal-h">${d}</span>`).join('');
+    cells.forEach((c) => {
+      if (!c) { html += '<span></span>'; return; }
+      const cls = `cal-cell st-${c.status}${c.today ? ' today' : ''}`;
+      html += c.status === 'none'
+        ? `<span class="${cls}">${c.day}</span>`
+        : `<button class="${cls}" data-action="goday:${c.key}" aria-label="${c.key}">${c.day}</button>`;
+    });
+    html += `</div><div class="legend"><span><i class="dot done"></i>Entrenado</span><span><i class="dot partial"></i>Parcial</span>
+      <span><i class="dot missed"></i>Sin entrenar</span><span><i class="dot pending"></i>Por hacer</span><span><i class="dot rest"></i>Descanso</span></div>
+      <p class="foot">${st.planned ? `Este mes: <b>${st.done}</b> de <b>${st.planned}</b> días de entreno completados (${Math.round(st.pct * 100)}%)` : 'Aún no hay días de entreno cumplidos o vencidos este mes'}${streak ? ` · racha de ${streak} día${streak === 1 ? '' : 's'}` : ''}. Toca un día para abrirlo.</p></section>`;
+    return html;
+  }
+
   /* ============ RESUMEN ============ */
   FA.viewResumen = (S, ui) => {
     const cur = S.weeks[ui.currentKey];
@@ -74,6 +101,7 @@
         html += `<section class="card verdict ${vd.status}"><div class="v-ico">${vd.status === 'up' ? '▲' : vd.status === 'down' ? '▼' : '●'}</div>
           <div><strong>${msg}</strong><span class="muted">${vd.up} suben · ${vd.same} igual · ${vd.down} bajan, según tu mejor serie vs la semana anterior</span></div></section>`;
       }
+      html += calendarCard(S, ui);
       html += `<section class="card"><div class="card-head"><h2>Por ejercicio</h2>
         <button class="link" data-action="tab:entreno">Registrar</button></div><div class="list">`;
       cur.exercises.forEach((e) => {
@@ -132,11 +160,30 @@
       <div><span>Volumen</span><strong>${fmt(t.volume)}<small> kg</small></strong></div>
       <div class="wide">${bar(t.pct, t.pct >= 1 ? 'ok' : '')}</div></section>`;
 
+    // Barra de días (L M X J V S D) con el estado de cada uno
+    const dayBtn = (i) => {
+      const k = FA.addDays(ui.weekKey, i);
+      const st = FA.dayStatus(S, k, ui.today);
+      return `<button class="daybtn ${ui.day === i ? 'on' : ''} ${k === ui.today ? 'today' : ''}" data-action="day:${i}" aria-label="${FA.DOW_NAMES[i]}">
+        <span>${FA.DOW_SHORT[i]}</span><b>${FA.parseKey(k).getDate()}</b><i class="dot ${st.status}"></i></button>`;
+    };
+    html += `<div class="daybar">${[0, 1, 2, 3, 4, 5, 6].map(dayBtn).join('')}</div>`;
+    if (week.exercises.some((e) => e.dow == null))
+      html += `<button class="daynone ${ui.day === 'x' ? 'on' : ''}" data-action="day:x">Sin día asignado (${week.exercises.filter((e) => e.dow == null).length})</button>`;
+
+    const dayEx = week.exercises.filter((e) => (ui.day === 'x' ? e.dow == null : e.dow === ui.day));
+    const dTot = dayEx.reduce((a, e) => { const x = FA.exStats(e); a.done += x.setsDone; a.total += x.setsTotal; return a; }, { done: 0, total: 0 });
+    const dayTitle = ui.day === 'x' ? 'Sin día asignado' : FA.DOW_NAMES[ui.day];
+    html += `<div class="day-head"><h2>${dayTitle}</h2><span class="muted">${dayEx.length ? `${dayEx.length} ejercicio${dayEx.length === 1 ? '' : 's'} · ${dTot.done}/${dTot.total} series` : ''}</span></div>`;
+
     if (!week.exercises.length)
       html += `<section class="card empty"><h2>Sin ejercicios</h2><p>Agrega el primero abajo, o carga una rutina de ejemplo para ver cómo funciona.</p>
         <button class="btn" data-action="load-demo">Cargar rutina de ejemplo</button></section>`;
+    else if (!dayEx.length)
+      html += `<section class="card empty"><h2>${ui.day === 'x' ? 'Nada sin asignar' : 'Día de descanso'}</h2>
+        <p>${ui.day === 'x' ? 'Todos tus ejercicios tienen día.' : 'No hay ejercicios para este día. Agrégalos abajo si quieres entrenar.'}</p></section>`;
 
-    week.exercises.forEach((ex) => {
+    dayEx.forEach((ex) => {
       const st = FA.exStats(ex);
       const pex = prev && prev.exercises.find((e) => e.id === ex.id);
       const cmp = pex ? FA.compareExercise(ex, pex) : null;
@@ -145,7 +192,9 @@
       html += `<section class="card ex">
         <div class="ex-head">
           <input class="ex-name" data-input="ex-name" data-ex="${ex.id}" data-fid="n-${ex.id}" value="${esc(ex.name)}" aria-label="Nombre del ejercicio">
-          <input class="ex-day" data-input="ex-day" data-ex="${ex.id}" data-fid="d-${ex.id}" value="${esc(ex.day)}" placeholder="Día" aria-label="Día">
+          <select class="ex-dow" data-input="ex-dow" data-ex="${ex.id}" aria-label="Día del ejercicio">
+            <option value="" ${ex.dow == null ? 'selected' : ''}>Sin día</option>
+            ${FA.DOW_NAMES.map((n, i) => `<option value="${i}" ${ex.dow === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
         </div>
         <div class="ex-meta"><span>${st.reps}/${st.goal} reps</span>${cmp ? chip(cmp.pct, `${cmp.delta > 0 ? '+' : ''}${cmp.delta} vs sem. ant.`) : ''}</div>
         <div class="set-grid"><div class="set-row head"><span>Serie</span><span>Peso (kg)</span><span>Meta</span><span>Reps</span><span></span></div>`;
@@ -181,7 +230,9 @@
         <label class="field"><span>Peso (kg)</span><input name="weight" inputmode="decimal" placeholder="0"></label>
         <label class="field"><span>Meta reps</span><input name="goal" type="number" min="1" max="100" value="10" inputmode="numeric"></label>
       </div>
-      <label class="field"><span>Día (opcional)</span><input name="day" placeholder="Ej. Lunes · Pecho" autocomplete="off"></label>
+      <label class="field"><span>Día</span><select name="dow">
+        <option value="" ${typeof ui.day === 'number' ? '' : 'selected'}>Sin día</option>
+        ${FA.DOW_NAMES.map((n, i) => `<option value="${i}" ${ui.day === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <button class="btn primary block" type="submit">Agregar ejercicio</button>
       <p class="foot">Lo que agregues aquí se replica automáticamente en las semanas siguientes, con las repeticiones vacías.</p></form>`;
     return html;

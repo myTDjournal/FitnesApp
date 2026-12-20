@@ -1,5 +1,5 @@
 /* Service worker: red primero (para ver cambios al desarrollar), caché como respaldo sin conexión. */
-const CACHE = 'fitnesapp-v2';
+const CACHE = 'fitnesapp-v3';
 const SHELL = [
   './', 'index.html', 'css/styles.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/foods.js', 'js/logic.js', 'js/store.js', 'js/charts.js', 'js/views.js', 'js/sync.js', 'js/app.js', 'privacy.html',
