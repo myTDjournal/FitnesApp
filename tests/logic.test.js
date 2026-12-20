@@ -252,3 +252,66 @@ test('un ejercicio con "from" no cuenta en el calendario antes de esa fecha', ()
   const c = FA.cloneWeek(w, '2026-12-21');
   assert.equal(c.exercises[0].from, '2026-12-22');
 });
+
+function pairFixture() {
+  const S = FA.defaultState();
+  const mk = (key, defs) => {
+    const w = FA.ensureWeek(S, key);
+    if (!w.exercises.length) {
+      w.exercises.push(FA.newExercise('Press', { sets: 2, weight: 60, goal: 8, dow: 0 }));
+      w.exercises.push(FA.newExercise('Remo', { sets: 2, weight: 50, goal: 8, dow: 0 }));
+      w.exercises.push(FA.newExercise('Sentadilla', { sets: 2, weight: 80, goal: 8, dow: 2 }));
+      w.exercises.push(FA.newExercise('Curl', { sets: 1, weight: 15, goal: 10, dow: 4 }));
+    }
+    defs(w);
+    return w;
+  };
+  mk('2026-12-07', (w) => { // semana 1
+    w.exercises[0].sets.forEach((s) => (s.reps = 8));  // Press 60x8
+    w.exercises[1].sets.forEach((s) => (s.reps = 10)); // Remo 50x10
+    w.exercises[2].sets.forEach((s) => (s.reps = 8));  // Sentadilla 80x8
+    // Curl sin datos
+  });
+  mk('2026-12-14', (w) => { // semana 2
+    w.exercises[0].sets[0].weight = 62.5; w.exercises[0].sets.forEach((s) => (s.reps = 6)); // Press sube peso
+    w.exercises[1].sets.forEach((s) => (s.reps = 10)); // Remo igual
+    w.exercises[2].sets.forEach((s) => (s.reps = 6));  // Sentadilla baja reps
+    w.exercises[3].sets[0].reps = 12;                  // Curl solo en la semana 2
+  });
+  return S;
+}
+
+test('firstWeekKey y weekNumber usan la primera semana con datos', () => {
+  const S = pairFixture();
+  FA.ensureWeek(S, '2026-11-23'); // semana vacía anterior: no cuenta como semana 1
+  assert.equal(FA.firstWeekKey(S), '2026-12-07');
+  assert.equal(FA.weekNumber(S, '2026-12-07'), 1);
+  assert.equal(FA.weekNumber(S, '2026-12-21'), 3);
+});
+
+test('comparePair agrupa por día y da veredicto por día y general', () => {
+  const S = pairFixture();
+  const p = FA.comparePair(S, '2026-12-07', '2026-12-14');
+  assert.deepEqual(p.days.map((d) => d.name), ['Lunes', 'Miércoles', 'Viernes']);
+  const lunes = p.days[0];
+  assert.deepEqual(lunes.rows.map((r) => r.status), ['up', 'same']);
+  assert.equal(lunes.status, 'up'); // 1 sube, 1 igual, 0 baja -> te fue bien
+  assert.equal(p.days[1].status, 'down');
+  assert.equal(p.days[2].rows[0].status, 'nodata'); // Curl sin datos en la semana 1
+  assert.equal(p.counts.up, 1);
+  assert.equal(p.status, 'same'); // 1 sube, 1 baja
+  assert.deepEqual(p.improved.map((r) => r.name), ['Press']);
+  assert.deepEqual(p.worse.map((r) => r.name), ['Sentadilla']);
+});
+
+test('biweeklyPairs: 1 vs 2 abierta mientras dura la semana 2; archivada después', () => {
+  const S = pairFixture();
+  let pairs = FA.biweeklyPairs(S, '2026-12-16');
+  assert.equal(pairs.length, 1);
+  assert.deepEqual([pairs[0].aNum, pairs[0].bNum, pairs[0].open], [1, 2, true]);
+  FA.ensureWeek(S, '2026-12-21'); // la app crea la semana en curso al abrirse
+  pairs = FA.biweeklyPairs(S, '2026-12-22'); // ya empezó la semana 3
+  assert.equal(pairs.length, 2);
+  assert.equal(pairs[0].open, false);          // 1 vs 2 archivada
+  assert.deepEqual([pairs[1].aNum, pairs[1].bNum, pairs[1].open], [3, 4, true]);
+});

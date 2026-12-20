@@ -242,6 +242,66 @@
     return html;
   };
 
+
+  /* ---------- Comparativas de 2 semanas ---------- */
+  const PV = { up: 'Te fue bien', same: 'Sin cambios', down: 'Te fue mal', nodata: 'Sin datos' };
+  const pchip = (st, text) => {
+    const cls = st === 'up' ? 'up' : st === 'down' ? 'down' : 'flat';
+    return `<span class="chip ${cls}">${st === 'up' ? '▲' : st === 'down' ? '▼' : '●'} ${esc(text)}</span>`;
+  };
+  const pcounts = (c) => `${c.up}↑ ${c.same}= ${c.down}↓`;
+
+  function pairBody(p) {
+    let h = `<div class="pair-weeks"><div><b>Semana ${p.aNum}</b><span>${weekLabel(p.aKey)}</span></div>
+      <i>vs</i><div><b>Semana ${p.bNum}</b><span>${p.bExists ? weekLabel(p.bKey) : 'aún sin registro'}</span></div></div>`;
+    if (!p.rows.length) return h + '<p class="muted">Todavía no hay ejercicios en estas semanas.</p>';
+    p.days.forEach((d) => {
+      h += `<div class="pday"><div class="pday-head"><strong>${d.name}</strong>${p.bExists ? pchip(d.status, PV[d.status]) : ''}</div>
+        <div class="ptable"><div class="ptr th"><span>Ejercicio</span><span>Sem ${p.aNum}</span><span>Sem ${p.bNum}</span><span>Resultado</span></div>`;
+      d.rows.forEach((r) => {
+        h += `<div class="ptr"><span class="pn">${esc(r.name)}</span><span>${r.a ? bestTxt(r.a) : '—'}</span><span>${r.b ? bestTxt(r.b) : '—'}</span>
+          <span>${r.cmp ? vchip(r.cmp) : '<span class="muted">—</span>'}</span></div>`;
+      });
+      h += '</div></div>';
+    });
+    if (!p.bExists) return h + '<p class="muted">Aquí ves tu mejor serie de la semana ' + p.aNum + '. Los rasgos generales aparecen cuando empiece la semana ' + p.bNum + '.</p>';
+    // Rasgos generales
+    const names = (arr, f) => arr.map((r) => `<b>${esc(r.name)}</b>${f ? ' (' + esc(f(r)) + ')' : ''}`).join(', ');
+    const n = p.rows.length - p.counts.nodata;
+    const headline = !n ? 'Aún no hay datos en ambas semanas para comparar.'
+      : p.status === 'up' ? `En general te fue bien: mejoraste en ${p.counts.up} de ${n} ejercicios.`
+      : p.status === 'down' ? `En general te fue mal: retrocediste en ${p.counts.down} de ${n} ejercicios.`
+      : `En general te mantuviste: ${p.counts.up} mejoraron y ${p.counts.down} retrocedieron de ${n}.`;
+    h += `<div class="pgeneral"><div class="pday-head"><strong>Rasgos generales</strong>${pchip(p.status, PV[p.status])}</div><p>${headline}</p><ul>`;
+    if (p.improved.length) h += `<li class="up">Mejoraste en: ${names(p.improved, (r) => r.cmp.text)}.</li>`;
+    if (p.same.length) h += `<li>Sin cambio en: ${names(p.same)}.</li>`;
+    if (p.worse.length) h += `<li class="down">Retrocediste en: ${names(p.worse, (r) => r.cmp.text)}.</li>`;
+    if (p.nodata.length) h += `<li class="muted">Falta registrar: ${names(p.nodata)}.</li>`;
+    return h + '</ul></div>';
+  }
+
+  function comparativas(S, ui) {
+    const pairs = FA.biweeklyPairs(S, ui.today);
+    if (!pairs.length) return '';
+    const open = pairs.filter((p) => p.open).reverse();
+    const archived = pairs.filter((p) => !p.open).reverse();
+    let h = '';
+    open.forEach((p) => {
+      h += `<section class="card pair"><div class="card-head"><h2>Comparativa · Sem ${p.aNum} vs ${p.bNum}</h2>${pchip(p.status, p.bExists ? PV[p.status] : 'En curso')}</div>
+        <p class="foot top">Se compara tu mejor serie (el mayor peso y, con ese peso, el máximo de repeticiones) de cada ejercicio entre dos semanas. ${p.bExists ? '' : 'Cuando termine la semana ' + p.bNum + ' verás el resultado aquí.'}</p>
+        ${pairBody(p)}</section>`;
+    });
+    if (archived.length) {
+      h += `<div class="arch-title"><h2>Archivadas</h2><span class="muted">${archived.length}</span></div>`;
+      archived.forEach((p) => {
+        h += `<details class="arch"><summary><div class="arch-main"><b>Sem ${p.aNum} vs ${p.bNum}</b><small>${weekLabel(p.aKey)} · ${weekLabel(p.bKey)}</small></div>
+          <div class="arch-end">${pchip(p.status, PV[p.status])}<small>${pcounts(p.counts)}</small></div></summary>
+          <div class="arch-body">${pairBody(p)}</div></details>`;
+      });
+    }
+    return h;
+  }
+
   /* ============ PROGRESO ============ */
   FA.viewProgreso = (S, ui) => {
     const keys = FA.sortedWeekKeys(S);
@@ -250,6 +310,7 @@
       return html + `<section class="card empty"><h2>Aún no hay datos para comparar</h2>
         <p>Registra repeticiones en Entreno. Después de la segunda semana verás aquí si tus repeticiones suben.</p></section>`;
     }
+    html += comparativas(S, ui);
     const metric = ui.metric; // 'reps' | 'vol'
     const last = keys.slice(-10);
     const val = (k) => { const t = FA.weekTotals(S.weeks[k]); return metric === 'reps' ? t.reps : Math.round(t.volume); };

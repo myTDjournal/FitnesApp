@@ -247,6 +247,80 @@
     return n;
   };
 
+
+  /* ---------- Comparativas de 2 semanas (1 vs 2, 3 vs 4, …) ---------- */
+  const utcDay = (k) => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+
+  /** Semana 1 = la primera semana con repeticiones registradas (o la más antigua si no hay ninguna). */
+  FA.firstWeekKey = (S) => {
+    const ks = FA.sortedWeekKeys(S);
+    if (!ks.length) return null;
+    return ks.find((k) => FA.weekTotals(S.weeks[k]).setsDone > 0) || ks[0];
+  };
+
+  FA.weekNumber = (S, key) => {
+    const f = FA.firstWeekKey(S);
+    return f ? Math.round((utcDay(key) - utcDay(f)) / 7) + 1 : 1;
+  };
+
+  const verdictOf = (up, same, down) =>
+    up + same + down === 0 ? 'nodata' : up > down ? 'up' : down > up ? 'down' : 'same';
+
+  /**
+   * Compara la semana A con la B por ejercicio (mejor serie: mayor peso y, con ese peso, más reps),
+   * agrupado por día de la semana, con veredicto por día y general.
+   */
+  FA.comparePair = (S, aKey, bKey) => {
+    const wa = S.weeks[aKey] || null, wb = S.weeks[bKey] || null;
+    const exA = wa ? wa.exercises : [], exB = wb ? wb.exercises : [];
+    const ids = exB.map((e) => e.id).concat(exA.filter((e) => !exB.some((x) => x.id === e.id)).map((e) => e.id));
+    const rows = ids.map((id) => {
+      const ea = exA.find((e) => e.id === id) || null, eb = exB.find((e) => e.id === id) || null;
+      const a = ea ? FA.bestSet(ea) : null, b = eb ? FA.bestSet(eb) : null;
+      const cmp = a && b ? FA.compareBest(b, a) : null; // cuánto cambió de A a B
+      return {
+        id, name: (eb || ea).name, dow: (eb || ea).dow == null ? null : (eb || ea).dow,
+        a, b, cmp, status: cmp ? cmp.status : 'nodata',
+      };
+    });
+    const days = [];
+    [0, 1, 2, 3, 4, 5, 6, null].forEach((dow) => {
+      const r = rows.filter((x) => x.dow === dow);
+      if (!r.length) return;
+      const c = { up: 0, same: 0, down: 0, nodata: 0 };
+      r.forEach((x) => c[x.status]++);
+      days.push({ dow, name: dow == null ? 'Sin día' : FA.DOW_NAMES[dow], rows: r, counts: c, status: verdictOf(c.up, c.same, c.down) });
+    });
+    const counts = { up: 0, same: 0, down: 0, nodata: 0 };
+    rows.forEach((x) => counts[x.status]++);
+    return {
+      days, rows, counts,
+      status: verdictOf(counts.up, counts.same, counts.down),
+      improved: rows.filter((x) => x.status === 'up'),
+      same: rows.filter((x) => x.status === 'same'),
+      worse: rows.filter((x) => x.status === 'down'),
+      nodata: rows.filter((x) => x.status === 'nodata'),
+    };
+  };
+
+  /** Todas las comparativas de 2 semanas. `open` = la pareja aún no termina (se muestra completa); el resto se archiva. */
+  FA.biweeklyPairs = (S, todayKey) => {
+    const first = FA.firstWeekKey(S);
+    if (!first) return [];
+    const cur = FA.mondayKey(FA.parseKey(todayKey));
+    const pairs = [];
+    for (let i = 0, a = first; a <= cur; i++, a = FA.addDays(first, 14 * i)) {
+      const b = FA.addDays(a, 7);
+      if (!S.weeks[a] && !S.weeks[b]) continue;
+      pairs.push({
+        aKey: a, bKey: b, aNum: 2 * i + 1, bNum: 2 * i + 2,
+        bExists: !!S.weeks[b], open: todayKey <= FA.addDays(b, 6),
+        ...FA.comparePair(S, a, b),
+      });
+    }
+    return pairs;
+  };
+
   /* ---------- Mejor serie y veredicto de progresión ---------- */
   /** Mejor serie = el mayor peso usado y, con ese peso, el máximo de repeticiones. */
   FA.bestSet = (ex) => {

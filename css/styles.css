@@ -274,3 +274,31 @@ input::placeholder { color: var(--muted); opacity: 0.6; }
 .note { margin: -4px 4px 10px; }
 .cal-cell { cursor: pointer; }
 .cal-cell.st-none { opacity: 0.55; background: transparent; }
+
+/* Comparativas de 2 semanas */
+.foot.top { margin: -4px 0 12px; }
+.pair-weeks { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--fill); border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; }
+.pair-weeks div { display: flex; flex-direction: column; }
+.pair-weeks div:last-child { text-align: right; }
+.pair-weeks b { font-size: 15px; } .pair-weeks span { font-size: 12.5px; color: var(--muted); } .pair-weeks i { font-style: normal; color: var(--muted); font-size: 13px; }
+.pday { margin-bottom: 14px; }
+.pday-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.pday-head strong { font-size: 16px; }
+.ptr { display: grid; grid-template-columns: 1.25fr 0.95fr 0.95fr 1.15fr; gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.ptr.th { border-top: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 2px 0; }
+.ptr .pn { font-weight: 600; overflow-wrap: anywhere; }
+.ptr > span:nth-child(4) { text-align: right; }
+.ptr .chip { font-size: 11.5px; padding: 2px 7px; }
+.pgeneral { background: var(--fill); border-radius: 16px; padding: 14px; margin-top: 6px; }
+.pgeneral p { font-size: 14.5px; margin: 6px 0; }
+.pgeneral ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.pgeneral li.up::marker { color: var(--green); } .pgeneral li.down::marker { color: var(--red); }
+.arch-title { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 4px 8px; }
+.arch-title h2 { font-size: 20px; font-weight: 700; }
+.arch { background: var(--card); border-radius: 16px; margin-bottom: 8px; box-shadow: var(--shadow); overflow: hidden; }
+.arch summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 14px; cursor: pointer; }
+.arch summary::-webkit-details-marker { display: none; }
+.arch-main { display: flex; flex-direction: column; } .arch-main b { font-size: 15px; } .arch-main small, .arch-end small { color: var(--muted); font-size: 12px; }
+.arch-end { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.arch[open] summary { border-bottom: 1px solid var(--line); }
+.arch-body { padding: 14px; }
