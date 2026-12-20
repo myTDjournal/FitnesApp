@@ -268,3 +268,9 @@ input::placeholder { color: var(--muted); opacity: 0.6; }
 .cal-cell.today { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; font-size: 12px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+.day-head h2 small { font-size: 15px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.day-head { align-items: center; }
+.note { margin: -4px 4px 10px; }
+.cal-cell { cursor: pointer; }
+.cal-cell.st-none { opacity: 0.55; background: transparent; }

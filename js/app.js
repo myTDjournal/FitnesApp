@@ -87,13 +87,14 @@
 
   /* ---------- Acciones (clic) ---------- */
   const actions = {
-    tab([t]) { ui.tab = t; render(); window.scrollTo(0, 0); },
+    tab([t]) { ui.pickedFuture = false; ui.tab = t; render(); window.scrollTo(0, 0); },
     week([d]) {
       const ks = FA.sortedWeekKeys(S);
+      ui.pickedFuture = false;
       const i = ks.indexOf(ui.weekKey) + Number(d);
       if (i >= 0 && i < ks.length && ks[i] <= ui.currentKey) { ui.weekKey = ks[i]; render(); }
     },
-    day([d]) { ui.day = d === 'x' ? 'x' : Number(d); render(); },
+    day([d]) { ui.pickedFuture = false; ui.day = d === 'x' ? 'x' : Number(d); render(); },
     cal([d]) {
       const [y, m] = ui.calMonth.split('-').map(Number);
       const dt = new Date(y, m - 1 + Number(d), 1);
@@ -101,10 +102,18 @@
       render();
     },
     goday([key]) {
-      const wk = FA.mondayKey(FA.parseKey(key));
-      if (!S.weeks[wk]) return;
+      let wk = FA.mondayKey(FA.parseKey(key));
+      ui.pickedFuture = wk > ui.currentKey ? key : null;
+      if (ui.pickedFuture) wk = ui.currentKey; // un día futuro usa la rutina semanal (la semana en curso)
+      else { FA.ensureWeek(S, wk); save(); } // un día pasado sin registro se abre para llenarlo
       ui.weekKey = wk; ui.day = FA.dowOf(key); ui.tab = 'entreno';
       render(); window.scrollTo(0, 0);
+    },
+    'scroll-add'() {
+      const f = document.getElementById('add-ex');
+      if (!f) return;
+      f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => { const i = f.querySelector('input[name=name]'); if (i) i.focus({ preventScroll: true }); }, 350);
     },
     nut([t]) { ui.nutTab = t; render(); },
     nutday([d]) {
@@ -248,6 +257,10 @@
         weight: Math.max(0, num(fd.get('weight')) || 0),
         goal: parseInt(fd.get('goal'), 10) || 10,
         dow: fd.get('dow') === '' || fd.get('dow') == null ? null : Number(fd.get('dow')),
+        from: (() => { // día futuro elegido en el calendario: cuenta desde esa fecha
+          const d = fd.get('dow');
+          return ui.pickedFuture && d !== '' && Number(d) === FA.dowOf(ui.pickedFuture) ? ui.pickedFuture : null;
+        })(),
       }));
     },
     'add-meal'(fd) {

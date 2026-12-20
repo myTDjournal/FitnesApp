@@ -241,3 +241,14 @@ test('monthCells, monthStats y streak', () => {
   b.sets[0].reps = 5;
   assert.equal(FA.streak(S, today), 2);
 });
+
+test('un ejercicio con "from" no cuenta en el calendario antes de esa fecha', () => {
+  const S = FA.defaultState();
+  const w = FA.ensureWeek(S, '2026-12-14');
+  w.exercises.push(FA.newExercise('A', { sets: 1, dow: 1, from: '2026-12-22' })); // martes desde el 22
+  const today = '2026-12-20';
+  assert.equal(FA.dayStatus(S, '2026-12-15', today).status, 'rest');    // martes ya pasado: no cuenta
+  assert.equal(FA.dayStatus(S, '2026-12-22', today).status, 'pending'); // martes futuro: sí
+  const c = FA.cloneWeek(w, '2026-12-21');
+  assert.equal(c.exercises[0].from, '2026-12-22');
+});

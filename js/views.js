@@ -51,18 +51,15 @@
     let html = `<section class="card"><div class="card-head"><h2 class="cal-title">${title}</h2>
       <div class="cal-nav"><button class="icon-btn small" data-action="cal:-1" aria-label="Mes anterior">‹</button>
       <button class="icon-btn small" data-action="cal:1" aria-label="Mes siguiente">›</button></div></div>`;
-    if (!hasPlan) return html + '<p class="muted">Asigna un día de la semana a tus ejercicios en Entreno y aquí verás qué días entrenas y cuáles no.</p></section>';
     html += '<div class="cal">' + ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span class="cal-h">${d}</span>`).join('');
     cells.forEach((c) => {
       if (!c) { html += '<span></span>'; return; }
       const cls = `cal-cell st-${c.status}${c.today ? ' today' : ''}`;
-      html += c.status === 'none'
-        ? `<span class="${cls}">${c.day}</span>`
-        : `<button class="${cls}" data-action="goday:${c.key}" aria-label="${c.key}">${c.day}</button>`;
+      html += `<button class="${cls}" data-action="goday:${c.key}" aria-label="${c.key}">${c.day}</button>`;
     });
     html += `</div><div class="legend"><span><i class="dot done"></i>Entrenado</span><span><i class="dot partial"></i>Parcial</span>
       <span><i class="dot missed"></i>Sin entrenar</span><span><i class="dot pending"></i>Por hacer</span><span><i class="dot rest"></i>Descanso</span></div>
-      <p class="foot">${st.planned ? `Este mes: <b>${st.done}</b> de <b>${st.planned}</b> días de entreno completados (${Math.round(st.pct * 100)}%)` : 'Aún no hay días de entreno cumplidos o vencidos este mes'}${streak ? ` · racha de ${streak} día${streak === 1 ? '' : 's'}` : ''}. Toca un día para abrirlo.</p></section>`;
+      <p class="foot">${!hasPlan ? 'Toca cualquier día para agregarle ejercicios; el calendario se irá llenando con lo que registres. ' : ''}${st.planned ? `Este mes: <b>${st.done}</b> de <b>${st.planned}</b> días de entreno completados (${Math.round(st.pct * 100)}%)` : 'Aún no hay días de entreno cumplidos o vencidos este mes'}${streak ? ` · racha de ${streak} día${streak === 1 ? '' : 's'}` : ''}. Toca un día para abrirlo o agregarle ejercicios.</p></section>`;
     return html;
   }
 
@@ -82,6 +79,7 @@
         <p>Agrega tus ejercicios con sus series y pesos una sola vez; cada semana nueva se crea sola, vacía y lista para llenar.</p>
         <div class="row"><button class="btn primary" data-action="tab:entreno">Ir a Entreno</button>
         <button class="btn" data-action="load-demo">Cargar rutina de ejemplo</button></div></section>`;
+      html += calendarCard(S, ui);
     } else {
       const delta = cmp.total
         ? chip(cmp.total.pct, `${cmp.total.delta > 0 ? '+' : ''}${cmp.total.delta} reps vs semana pasada`)
@@ -174,14 +172,20 @@
     const dayEx = week.exercises.filter((e) => (ui.day === 'x' ? e.dow == null : e.dow === ui.day));
     const dTot = dayEx.reduce((a, e) => { const x = FA.exStats(e); a.done += x.setsDone; a.total += x.setsTotal; return a; }, { done: 0, total: 0 });
     const dayTitle = ui.day === 'x' ? 'Sin día asignado' : FA.DOW_NAMES[ui.day];
-    html += `<div class="day-head"><h2>${dayTitle}</h2><span class="muted">${dayEx.length ? `${dayEx.length} ejercicio${dayEx.length === 1 ? '' : 's'} · ${dTot.done}/${dTot.total} series` : ''}</span></div>`;
+    const dayDate = typeof ui.day === 'number' ? ' · ' + shortDay(ui.pickedFuture || FA.addDays(ui.weekKey, ui.day)) : '';
+    html += `<div class="day-head"><h2>${dayTitle}<small>${dayDate}</small></h2>
+      <button class="btn small primary" data-action="scroll-add">+ Ejercicio</button></div>`;
+    if (ui.pickedFuture && typeof ui.day === 'number')
+      html += `<p class="muted note">Es un día futuro: lo que agregues será tu rutina de cada ${FA.DOW_NAMES[ui.day].toLowerCase()} y aparecerá en el calendario.</p>`;
+    if (dayEx.length) html += `<p class="muted note">${dayEx.length} ejercicio${dayEx.length === 1 ? '' : 's'} · ${dTot.done}/${dTot.total} series</p>`;
 
     if (!week.exercises.length)
       html += `<section class="card empty"><h2>Sin ejercicios</h2><p>Agrega el primero abajo, o carga una rutina de ejemplo para ver cómo funciona.</p>
         <button class="btn" data-action="load-demo">Cargar rutina de ejemplo</button></section>`;
     else if (!dayEx.length)
       html += `<section class="card empty"><h2>${ui.day === 'x' ? 'Nada sin asignar' : 'Día de descanso'}</h2>
-        <p>${ui.day === 'x' ? 'Todos tus ejercicios tienen día.' : 'No hay ejercicios para este día. Agrégalos abajo si quieres entrenar.'}</p></section>`;
+        <p>${ui.day === 'x' ? 'Todos tus ejercicios tienen día.' : 'No hay ejercicios para este día.'}</p>
+        ${ui.day === 'x' ? '' : '<button class="btn primary" data-action="scroll-add">Agregar ejercicio a este día</button>'}</section>`;
 
     dayEx.forEach((ex) => {
       const st = FA.exStats(ex);
@@ -223,7 +227,7 @@
         <button class="btn small danger" data-action="del-ex:${ex.id}">Eliminar</button></div></section>`;
     });
 
-    html += `<form class="card form" data-form="add-exercise"><h2>Nuevo ejercicio</h2>
+    html += `<form class="card form" id="add-ex" data-form="add-exercise"><h2>Nuevo ejercicio</h2>
       <label class="field"><span>Nombre</span><input name="name" required placeholder="Ej. Press banca" autocomplete="off"></label>
       <div class="grid3">
         <label class="field"><span>Series</span><input name="sets" type="number" min="1" max="12" value="3" inputmode="numeric"></label>

@@ -43,6 +43,7 @@
       id: FA.uid(),
       name,
       dow: o.dow == null ? null : o.dow, // día de la semana: 0 = lunes … 6 = domingo; null = sin día
+      from: o.from || null, // fecha desde la que cuenta en el calendario (null = siempre)
       sets: Array.from({ length: n }, () => ({ weight: o.weight || 0, goal: o.goal || 10, reps: null })),
     };
   };
@@ -54,6 +55,7 @@
       id: e.id,
       name: e.name,
       dow: e.dow == null ? null : e.dow,
+      from: e.from || null,
       sets: e.sets.map((s) => ({ weight: s.weight, goal: s.goal, reps: null })),
     })),
   });
@@ -175,7 +177,7 @@
   };
 
   /** Ejercicios planeados ese día de la semana (0 = lunes). */
-  FA.exercisesOnDay = (week, dow) => week.exercises.filter((e) => e.dow === dow);
+  FA.exercisesOnDay = (week, dow, key) => week.exercises.filter((e) => e.dow === dow && (!e.from || !key || key >= e.from));
 
   /**
    * Estado de un día para el calendario:
@@ -194,7 +196,7 @@
       if (!week) return { status: 'none', planned: 0 };
       projected = true;
     }
-    const exs = FA.exercisesOnDay(week, FA.dowOf(key));
+    const exs = FA.exercisesOnDay(week, FA.dowOf(key), key);
     if (!exs.length) return { status: 'rest', planned: 0 };
     let total = 0, done = 0;
     exs.forEach((e) => e.sets.forEach((st) => { total++; if (!projected && st.reps != null) done++; }));
